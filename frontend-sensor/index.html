@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MQTT Monitoring Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+  :root {
+    --blue: #007bff;
+    --green: #28a745;
+    --orange: #fd7e14;
+    --gray-bg: #f4f6f9;
+  }
+
+  body {
+    font-family: "Segoe UI", sans-serif;
+    background: var(--gray-bg);
+    padding: 0;
+    margin: 0;
+    overflow-x: hidden;
+  }
+
+  /* ===== SIDEBAR ===== */
+  .sidebar {
+    width: 220px;
+    background: #1e1e2d;
+    color: white;
+    height: 100vh;
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+    padding: 20px;
+    z-index: 20;
+  }
+
+  .sidebar.active {
+    transform: translateX(0);
+  }
+
+  .sidebar h3 {
+    text-align: center;
+    margin-bottom: 30px;
+    font-size: 20px;
+    border-bottom: 1px solid #444;
+    padding-bottom: 10px;
+  }
+
+  .sidebar a {
+    display: block;
+    color: white;
+    text-decoration: none;
+    padding: 10px;
+    margin: 8px 0;
+    border-radius: 5px;
+    transition: 0.3s;
+  }
+
+  .sidebar a:hover {
+    background: #3a3a50;
+  }
+
+  /* ===== OVERLAY SAAT SIDEBAR AKTIF ===== */
+  .overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.4);
+    display: none;
+    z-index: 15;
+  }
+
+  .overlay.active {
+    display: block;
+  }
+
+  /* ===== CONTENT ===== */
+  .content {
+    transition: margin-left 0.3s ease;
+    width: 100%;
+    padding: 20px;
+  }
+
+  /* ===== HEADER CARD ===== */
+  .header-card {
+    background: white;
+    border-radius: 10px;
+    padding: 15px 25px;
+    margin-bottom: 25px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .drawer-btn {
+    font-size: 22px;
+    cursor: pointer;
+    background: none;
+    border: none;
+    color: #333;
+  }
+
+  h1 {
+    color: var(--blue);
+    margin: 0;
+  }
+
+  /* ===== DASHBOARD ===== */
+  .dashboard {
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+  }
+
+  /* ===== CARD SENSOR ===== */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+  }
+
+  .card {
+    background: #fff;
+    border-left: 6px solid var(--blue);
+    border-radius: 10px;
+    padding: 14px 18px;
+    height: 90px;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.1);
+    transition: transform 0.2s ease;
+  }
+
+  .card:hover {
+    transform: translateY(-4px);
+  }
+
+  .card h3 {
+    font-size: 15px;
+    color: #333;
+    margin: 0 0 6px;
+    font-weight: 600;
+  }
+
+  .value {
+    font-size: 20px;
+    font-weight: bold;
+    color: #111;
+  }
+
+  .card p {
+    margin: 2px 0;
+    font-size: 13px;
+    color: #555;
+  }
+
+  .card.suhu { border-left-color: var(--blue); }
+  .card.humid { border-left-color: var(--green); }
+  .card.lux { border-left-color: var(--orange); }
+
+  /* ===== BAGIAN GRAFIK & TABEL ===== */
+  .bottom-section {
+    display: grid;
+    grid-template-columns: 2fr 1.2fr;
+    gap: 20px;
+  }
+
+  .chart-card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+    height: 100%;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+  }
+
+  th, td {
+    border: 1px solid #ddd;
+    padding: 8px;
+    text-align: center;
+    font-size: 14px;
+  }
+
+  th {
+    background-color: var(--blue);
+    color: white;
+  }
+
+  tbody tr:nth-child(even) {
+    background-color: #f9f9f9;
+  }
+  </style>
+</head>
+
+<body>
+  <!-- SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+    <h3>Menu Navigasi</h3>
+    <a href="#">🏠 Dashboard</a>
+    <a href="#">⚙️ Settings</a>
+    <a href="#">📊 Reports</a>
+    <a href="#">ℹ️ About</a>
+  </div>
+
+  <!-- OVERLAY -->
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+  <!-- MAIN CONTENT -->
+  <div class="content">
+    <div class="header-card">
+      <button class="drawer-btn" onclick="toggleSidebar()">☰</button>
+      <h1>🌐 Monitoring Dashboard</h1>
+    </div>
+
+    <div class="dashboard">
+      <div class="cards">
+        <div class="card suhu">
+          <h3>🌡️ Suhu (Realtime)</h3>
+          <div id="suhu-value" class="value">--</div>
+        </div>
+
+        <div class="card humid">
+          <h3>💧 Kelembapan (Realtime)</h3>
+          <div id="humidity-value" class="value">--</div>
+        </div>
+
+        <div class="card lux">
+          <h3>💡 Cahaya (Realtime)</h3>
+          <div id="lux-value" class="value">--</div>
+        </div>
+
+        <div class="card suhu">
+          <h3>🌡️ Suhu (Min / Max)</h3>
+          <p>Min: <span id="min-suhu" class="value">--</span></p>
+          <p>Max: <span id="max-suhu" class="value">--</span></p>
+        </div>
+
+        <div class="card humid">
+          <h3>💧 Kelembapan (Min / Max)</h3>
+          <p>Min: <span id="min-humid" class="value">--</span></p>
+          <p>Max: <span id="max-humid" class="value">--</span></p>
+        </div>
+
+        <div class="card lux">
+          <h3>💡 Cahaya (Min / Max)</h3>
+          <p>Min: <span id="min-lux" class="value">--</span></p>
+          <p>Max: <span id="max-lux" class="value">--</span></p>
+        </div>
+      </div>
+
+      <div class="bottom-section">
+        <div class="chart-card">
+          <h3>📈 Grafik Data Historis</h3>
+          <canvas id="chart" height="150"></canvas>
+        </div>
+
+        <div class="chart-card">
+          <h3>📜 Riwayat Data</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Suhu (°C)</th>
+                <th>Kelembapan (%)</th>
+                <th>Cahaya</th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Toggle Sidebar =====
+    function toggleSidebar() {
+      const sidebar = document.getElementById("sidebar");
+      const overlay = document.getElementById("overlay");
+      sidebar.classList.toggle("active");
+      overlay.classList.toggle("active");
+    }
+
+    // ====== AMBIL DATA REALTIME ======
+    async function getRealtime() {
+      try {
+        const res = await fetch('/realtime');
+        const data = await res.json();
+        if (data.value) {
+          document.getElementById('suhu-value').innerText = `${data.value.suhu.toFixed(1)}°C`;
+          document.getElementById('humidity-value').innerText = `${data.value.humidity.toFixed(1)}%`;
+          document.getElementById('lux-value').innerText = `${data.value.lux}`;
+        }
+      } catch (err) {
+        console.error('Error realtime:', err);
+      }
+    }
+
+    // ====== AMBIL DATA HISTORIS ======
+    let chart;
+    async function getHistory() {
+      try {
+        const res = await fetch('/api/history');
+        const json = await res.json();
+        let data = json.data.reverse().slice(-10);
+
+        const labels = data.map(d => d.waktu);
+        const suhu = data.map(d => d.suhu);
+        const humidity = data.map(d => d.humidity);
+        const lux = data.map(d => d.lux);
+
+        const minSuhu = Math.min(...suhu), maxSuhu = Math.max(...suhu);
+        const minHumid = Math.min(...humidity), maxHumid = Math.max(...humidity);
+        const minLux = Math.min(...lux), maxLux = Math.max(...lux);
+
+        document.getElementById('min-suhu').innerText = `${minSuhu.toFixed(1)}°C`;
+        document.getElementById('max-suhu').innerText = `${maxSuhu.toFixed(1)}°C`;
+        document.getElementById('min-humid').innerText = `${minHumid.toFixed(1)}%`;
+        document.getElementById('max-humid').innerText = `${maxHumid.toFixed(1)}%`;
+        document.getElementById('min-lux').innerText = `${minLux.toFixed(1)} Lux`;
+        document.getElementById('max-lux').innerText = `${maxLux.toFixed(1)} Lux`;
+
+        const ctx = document.getElementById('chart').getContext('2d');
+        if (chart) chart.destroy();
+        chart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Suhu (°C)', data: suhu, borderColor: '#ff4d4d', backgroundColor: 'rgba(255,77,77,0.2)', fill: true, tension: 0.4 },
+              { label: 'Kelembapan (%)', data: humidity, borderColor: '#1e90ff', backgroundColor: 'rgba(30,144,255,0.2)', fill: true, tension: 0.4 },
+              { label: 'Cahaya', data: lux, borderColor: '#f5b700', backgroundColor: 'rgba(255,200,0,0.2)', fill: true, tension: 0.4 }
+            ]
+          },
+          options: { responsive: true, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true } } }
+        });
+
+        const tbody = document.getElementById('table-body');
+        tbody.innerHTML = '';
+        data.forEach(d => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>${d.waktu}</td><td>${d.suhu}</td><td>${d.humidity}</td><td>${d.lux}</td>`;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        console.error('Error history:', err);
+      }
+    }
+
+    setInterval(() => {
+      getRealtime();
+      getHistory();
+    }, 5000);
+
+    getRealtime();
+    getHistory();
+  </script>
+</body>
+</html>

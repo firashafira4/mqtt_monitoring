@@ -1,0 +1,6 @@
+# Semua file teks pakai LF (standar Linux)
+* text=auto eol=lf
+
+# File Windows tetap CRLF
+*.bat eol=crlf
+*.cmd eol=crlf
